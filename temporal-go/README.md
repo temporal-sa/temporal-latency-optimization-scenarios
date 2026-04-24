@@ -14,7 +14,7 @@ By utilizing local activities you can optimize further.
 cd temporal-go/
 go run worker/main.go
 ```
-3) Run the following command to start the example
+3) Run the following command to start the example:
 ```bash
 cd temporal-go/
 go run starter/main.go
