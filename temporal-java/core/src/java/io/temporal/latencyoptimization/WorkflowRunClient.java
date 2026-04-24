@@ -20,6 +20,7 @@
 package io.temporal.latencyoptimization;
 
 import io.temporal.api.common.v1.WorkflowExecution;
+import io.temporal.api.enums.v1.WorkflowIdConflictPolicy;
 import io.temporal.client.*;
 import io.temporal.latencyoptimization.api.ServerInfo;
 import io.temporal.latencyoptimization.api.WorkflowExecutionResult;
@@ -121,7 +122,7 @@ public class WorkflowRunClient {
                                                                          TransactionRequest txRequest,
                                                                          ServerInfo serverInfo) {
 
-        WorkflowOptions options = buildWorkflowOptions(id, false);
+        WorkflowOptions options = buildWorkflowOptions(id, false, true);
         String workflowId = options.getWorkflowId();
 
         System.out.println("Starting workflow with UpdateWithStart and some local activities");
@@ -130,10 +131,8 @@ public class WorkflowRunClient {
         TransactionWorkflowLocalBeforeUpdate workflow = client.newWorkflowStub(TransactionWorkflowLocalBeforeUpdate.class, options);
 
         // Prepare the Update-With-Start operation
-        UpdateWithStartWorkflowOperation<TxResult> updateOp =
-                UpdateWithStartWorkflowOperation.newBuilder(workflow::returnInitResult)
-                        .setWaitForStage(WorkflowUpdateStage.COMPLETED) // Wait for update to complete
-                        .build();
+        WithStartWorkflowOperation<?> startOp =
+                new WithStartWorkflowOperation<>(workflow::processTransaction, txRequest);
 
         TxResult updateResult = null;
 
@@ -145,8 +144,13 @@ public class WorkflowRunClient {
             // Start timing for overall workflow
             long startTime = System.nanoTime();
 
-            WorkflowUpdateHandle<TxResult> updateHandle =
-                    WorkflowClient.updateWithStart(workflow::processTransaction, txRequest, updateOp);
+            WorkflowUpdateHandle<TxResult> updateHandle = WorkflowClient.startUpdateWithStart(
+                    workflow::returnInitResult,
+                    UpdateOptions.<TxResult>newBuilder()
+                            .setResultClass(TxResult.class)
+                            .setWaitForStage(WorkflowUpdateStage.COMPLETED)
+                            .build(),
+                    startOp);
 
             updateResult = updateHandle.getResultAsync().get();
 
@@ -291,7 +295,7 @@ public class WorkflowRunClient {
                                                                          TransactionRequest txRequest,
                                                                          ServerInfo serverInfo) {
 
-        WorkflowOptions options = buildWorkflowOptions(id, false);
+        WorkflowOptions options = buildWorkflowOptions(id, false, true);
         String workflowId = options.getWorkflowId();
 
         System.out.println("Starting workflow with UpdateWithStart");
@@ -300,10 +304,8 @@ public class WorkflowRunClient {
         TransactionWorkflow workflow = client.newWorkflowStub(TransactionWorkflow.class, options);
 
         // Prepare the Update-With-Start operation
-        UpdateWithStartWorkflowOperation<TxResult> updateOp =
-                UpdateWithStartWorkflowOperation.newBuilder(workflow::returnInitResult)
-                        .setWaitForStage(WorkflowUpdateStage.COMPLETED) // Wait for update to complete
-                        .build();
+        WithStartWorkflowOperation<?> startOp =
+                new WithStartWorkflowOperation<>(workflow::processTransaction, txRequest);
 
         TxResult updateResult = null;
 
@@ -315,8 +317,13 @@ public class WorkflowRunClient {
             // Start timing for overall workflow
             long startTime = System.nanoTime();
 
-            WorkflowUpdateHandle<TxResult> updateHandle =
-                    WorkflowClient.updateWithStart(workflow::processTransaction, txRequest, updateOp);
+            WorkflowUpdateHandle<TxResult> updateHandle = WorkflowClient.startUpdateWithStart(
+                    workflow::returnInitResult,
+                    UpdateOptions.<TxResult>newBuilder()
+                            .setResultClass(TxResult.class)
+                            .setWaitForStage(WorkflowUpdateStage.COMPLETED)
+                            .build(),
+                    startOp);
 
             updateResult = updateHandle.getResultAsync().get();
 
@@ -381,18 +388,21 @@ public class WorkflowRunClient {
 
     // Build WorkflowOptions with task queue and unique ID
     private static WorkflowOptions buildWorkflowOptions(String id, boolean isEager) {
-        if(!isEager) {
-            return WorkflowOptions.newBuilder()
-                    .setTaskQueue(TASK_QUEUE)
-                    .setWorkflowId(WORKFLOW_ID_PREFIX + id)
-                    .build();
-        } else {
+        return buildWorkflowOptions(id, isEager, false);
+    }
+
+    private static WorkflowOptions buildWorkflowOptions(String id, boolean isEager, boolean isUpdateWithStart) {
+        WorkflowOptions.Builder builder = WorkflowOptions.newBuilder()
+                .setTaskQueue(TASK_QUEUE)
+                .setWorkflowId(WORKFLOW_ID_PREFIX + id);
+        if (isEager) {
             System.out.println("Eager execution enabled");
-            return WorkflowOptions.newBuilder()
-                    .setTaskQueue(TASK_QUEUE)
-                    .setWorkflowId(WORKFLOW_ID_PREFIX + id)
-                    .setDisableEagerExecution(false) // set this to enable eager execution
-                    .build();
+            builder.setDisableEagerExecution(false);
         }
+        if (isUpdateWithStart) {
+            builder.setWorkflowIdConflictPolicy(
+                    WorkflowIdConflictPolicy.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING);
+        }
+        return builder.build();
     }
 }

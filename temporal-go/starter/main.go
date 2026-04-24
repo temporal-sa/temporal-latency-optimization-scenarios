@@ -6,10 +6,11 @@ import (
 	"time"
 
 	"latencyoptimization"
-	
+
 	u "latencyoptimization/utils"
 
 	"github.com/pborman/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 )
@@ -77,29 +78,32 @@ func runLocalActivitiesBeforeUpdate() {
 	defer cancel()
 
 	start := time.Now()
-	updateOperation := client.NewUpdateWithStartWorkflowOperation(
-		client.UpdateWorkflowOptions{
+	tx := latencyoptimization.Transaction{ID: uuid.New(), SourceAccount: "Bob", TargetAccount: "Alice", Amount: 100}
+	startOp := c.NewWithStartWorkflowOperation(
+		client.StartWorkflowOptions{
+			ID:                      "local-before-update-latency-optimization-workflow-ID-" + tx.ID,
+			TaskQueue:               latencyoptimization.TaskQueueName,
+			WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+		},
+		latencyoptimization.UpdateWithStartLocalActivities,
+		tx,
+	)
+	updateHandle, err := c.UpdateWithStartWorkflow(ctxWithTimeout, client.UpdateWithStartWorkflowOptions{
+		StartWorkflowOperation: startOp,
+		UpdateOptions: client.UpdateWorkflowOptions{
 			UpdateName:   latencyoptimization.UpdateName,
 			WaitForStage: client.WorkflowUpdateStageCompleted,
-		})
-
-	tx := latencyoptimization.Transaction{ID: uuid.New(), SourceAccount: "Bob", TargetAccount: "Alice", Amount: 100}
-	workflowOptions := client.StartWorkflowOptions{
-		ID:                 "local-before-update-latency-optimization-workflow-ID-" + tx.ID,
-		TaskQueue:          latencyoptimization.TaskQueueName,
-		WithStartOperation: updateOperation,
-	}
-	we, err := c.ExecuteWorkflow(ctxWithTimeout, workflowOptions, latencyoptimization.UpdateWithStartLocalActivities, tx)
+		},
+	})
 	if err != nil {
 		log.Fatalln("Error executing workflow:", err)
 	}
 
-	log.Println("Started workflow", "WorkflowID", we.GetID(), "RunID", we.GetRunID())
-
-	updateHandle, err := updateOperation.Get(ctxWithTimeout)
+	we, err := startOp.Get(context.Background())
 	if err != nil {
-		log.Fatalln("Error obtaining update handle:", err)
+		log.Fatalln("Error getting workflow run:", err)
 	}
+	log.Println("Started workflow", "WorkflowID", we.GetID(), "RunID", we.GetRunID())
 
 	err = updateHandle.Get(ctxWithTimeout, nil)
 	if err != nil {
@@ -139,29 +143,32 @@ func runAllRegularActivities() {
 	defer cancel()
 
 	start := time.Now()
-	updateOperation := client.NewUpdateWithStartWorkflowOperation(
-		client.UpdateWorkflowOptions{
+	tx := latencyoptimization.Transaction{ID: uuid.New(), SourceAccount: "Bob", TargetAccount: "Alice", Amount: 100}
+	startOp := c.NewWithStartWorkflowOperation(
+		client.StartWorkflowOptions{
+			ID:                      "regular-activities-latency-optimization-workflow-ID-" + tx.ID,
+			TaskQueue:               latencyoptimization.TaskQueueName,
+			WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+		},
+		latencyoptimization.RegularActivities,
+		tx,
+	)
+	updateHandle, err := c.UpdateWithStartWorkflow(ctxWithTimeout, client.UpdateWithStartWorkflowOptions{
+		StartWorkflowOperation: startOp,
+		UpdateOptions: client.UpdateWorkflowOptions{
 			UpdateName:   latencyoptimization.UpdateName,
 			WaitForStage: client.WorkflowUpdateStageCompleted,
-		})
-
-	tx := latencyoptimization.Transaction{ID: uuid.New(), SourceAccount: "Bob", TargetAccount: "Alice", Amount: 100}
-	workflowOptions := client.StartWorkflowOptions{
-		ID:                 "regular-activities-latency-optimization-workflow-ID-" + tx.ID,
-		TaskQueue:          latencyoptimization.TaskQueueName,
-		WithStartOperation: updateOperation,
-	}
-	we, err := c.ExecuteWorkflow(ctxWithTimeout, workflowOptions, latencyoptimization.RegularActivities, tx)
+		},
+	})
 	if err != nil {
 		log.Fatalln("Error executing workflow:", err)
 	}
 
-	log.Println("Started workflow", "WorkflowID", we.GetID(), "RunID", we.GetRunID())
-
-	updateHandle, err := updateOperation.Get(ctxWithTimeout)
+	we, err := startOp.Get(context.Background())
 	if err != nil {
-		log.Fatalln("Error obtaining update handle:", err)
+		log.Fatalln("Error getting workflow run:", err)
 	}
+	log.Println("Started workflow", "WorkflowID", we.GetID(), "RunID", we.GetRunID())
 
 	err = updateHandle.Get(ctxWithTimeout, nil)
 	if err != nil {

@@ -9,8 +9,8 @@ packages = [
 ]
 
 [tool.poetry.dependencies]
-python = "^3.9"
-temporalio = "^1.6.0"
+python = "^3.10"
+temporalio = "^1.26.0"
 poetry = "^1.8.3"
 quart = "^0.19.6"
 quart-cors = "^0.7.0"
